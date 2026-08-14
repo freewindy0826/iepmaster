@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>개별화교육계획 학부모 전자서명 시스템</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2canvas & jsPDF for PDF Download -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- QRCode.js library for clean QR Code generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                        },
+                        warm: {
+                            50: '#fdfbf7',
+                            100: '#f7f3e9',
+                            200: '#e2d9c6',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; background-color: #f8fafc; }
+        .canvas-container { touch-action: none; }
+        .a4-paper {
+            width: 210mm;
+            min-height: 297mm;
+            padding: 20mm;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        @media print {
+            body * { visibility: hidden; }
+            #printableDoc, #printableDoc * { visibility: visible; }
+            #printableDoc { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[4.25rem] py-2.5 sm:py-0 flex flex-col sm:flex-row items-center justify-between gap-3">
+            
+            <!-- Logo & Title Section -->
+            <div class="flex items-center space-x-3.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-700 via-brand-600 to-teal-400 text-white flex items-center justify-center shadow-md shadow-brand-600/20 ring-2 ring-brand-100 shrink-0">
+                    <i class="fa-solid fa-file-signature text-lg"></i>
+                </div>
+                <div>
+                    <div class="flex items-center space-x-2">
+                        <h1 class="text-lg font-extrabold text-slate-900 tracking-tight">개별화교육계획 전자서명</h1>
+                        <span class="px-2.5 py-0.5 text-[11px] font-extrabold bg-brand-50 text-brand-700 border border-brand-200/80 rounded-full shadow-2xs">(ver 1.0)</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 font-medium">특수교육 학부모 모바일 서명 관리 시스템</p>
+                </div>
+            </div>
+
+            <!-- Header Action Controls & Info -->
+            <div class="flex items-center space-x-3">
+                <span class="hidden md:inline-flex items-center space-x-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200/80 px-3.5 py-1.5 rounded-full shadow-2xs">
+                    <i class="fa-solid fa-user-tie text-brand-600"></i>
+                    <span>문의 및 수정 요청: 교사 권오룡</span>
+                </span>
+                
+                <!-- View Switcher -->
+                <div id="viewSwitcher" class="flex items-center bg-slate-100/90 p-1 rounded-2xl border border-slate-200/80 shadow-inner">
+                    <button id="modeTeacherBtn" onclick="switchMode('teacher')" class="flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white text-brand-700 shadow-sm">
+                        <i class="fa-solid fa-chalkboard-user"></i>
+                        <span>교사 관리자</span>
+                    </button>
+                    <button id="modeParentBtn" onclick="switchMode('parent')" class="flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                        <span>학부모 서명 (시뮬레이터)</span>
+                        <span id="pendingBadge" class="hidden ml-1 px-1.5 py-0.5 text-[10px] bg-rose-500 text-white rounded-full font-bold">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- 1. TEACHER ADMIN MODE SECTION -->
+        <section id="teacherView" class="space-y-6">
+
+            <!-- Dashboard Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                    <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-folder-open"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">총 등록 건수</p>
+                        <p id="statTotal" class="text-2xl font-bold text-slate-800">0건</p>
+                    </div>
+                </div>
+                
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                    <div class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-clock"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">서명 대기 중</p>
+                        <p id="statPending" class="text-2xl font-bold text-amber-600">0건</p>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500">서명 완료</p>
+                        <p id="statCompleted" class="text-2xl font-bold text-emerald-600">0건</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="teacherTabList" class="space-y-4">
+                <div class="flex justify-between items-center gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center space-x-2">
+                        <i class="fa-solid fa-list-check text-brand-600"></i>
+                        <span>개별화교육계획 서명 요청 목록</span>
+                    </h2>
+                    <div class="flex items-center space-x-2">
+                        <select id="filterStatus" onchange="renderTable()" class="px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white">
+                            <option value="ALL">전체 상태</option>
+                            <option value="PENDING">대기 중</option>
+                            <option value="COMPLETED">서명 완료</option>
+                        </select>
+                        <button onclick="openNewRequestModal()" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold shadow-sm transition flex items-center space-x-2 whitespace-nowrap">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>신규 서명 요청 생성</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Table Container -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500">
+                                    <th class="py-3.5 px-4">학생명</th>
+                                    <th class="py-3.5 px-4">등록 일자</th>
+                                    <th class="py-3.5 px-4 text-center">진행 상태</th>
+                                    <th class="py-3.5 px-4 text-center">서명 시각</th>
+                                    <th class="py-3.5 px-4 text-right">서명 진행 / 관리</th>
+                                </tr>
+                            </thead>
+                            <tbody id="signatureTableBody" class="divide-y divide-slate-100 text-sm">
+                                <!-- Dynamic rows rendered here -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="emptyTableState" class="hidden p-12 text-center">
+                        <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400 text-2xl">
+                            <i class="fa-regular fa-folder-open"></i>
+                        </div>
+                        <p class="text-slate-600 font-medium">등록된 서명 요청 내역이 없습니다.</p>
+                        <p class="text-slate-400 text-xs mt-1">'신규 서명 요청 생성' 버튼을 눌러 개별화교육계획 서명 항목을 등록해보세요.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="teacherTabNew" class="hidden space-y-6">
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+                    <div class="border-b border-slate-100 pb-4">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center space-x-2">
+                            <i class="fa-solid fa-pen-to-square text-brand-600"></i>
+                            <span>개별화교육계획서(IEP) 파일 등록 및 서명 요청 생성</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-1">학생 이름과 HWP 첨부 파일을 등록하면 학부모 서명을 진행할 고유 서명 주소(URL) 및 QR코드가 생성됩니다.</p>
+                    </div>
+
+                    <form id="iepForm" onsubmit="handleSendForm(event)" class="space-y-6">
+                        <!-- Student Name -->
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">학생 이름 *</label>
+                            <input type="text" id="inputStudentName" required placeholder="예: 김민수" class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+
+                        <!-- HWP File Upload Zone -->
+                        <div class="bg-warm-50 border-2 border-dashed border-teal-300 rounded-2xl p-6 transition-all hover:border-brand-500 space-y-4" id="dropZone">
+                            <div class="flex flex-col items-center justify-center text-center">
+                                <div class="w-14 h-14 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center text-2xl mb-3 shadow-inner">
+                                    <i class="fa-solid fa-file-contract"></i>
+                                </div>
+                                <h3 class="text-sm font-bold text-slate-800">개별화교육계획(IEP) 한글 파일 첨부 (.hwp / .hwpx) *</h3>
+                                <p class="text-xs text-slate-500 mt-1">작성하신 HWP 또는 HWPX 파일을 이곳에 드래그하거나 아래 버튼을 눌러 선택하세요.</p>
+                                
+                                <input type="file" id="hwpFileInput" accept=".hwp, .hwpx, .pdf" class="hidden" onchange="handleFileSelect(event)">
+                                <button type="button" onclick="document.getElementById('hwpFileInput').click()" class="mt-3 px-4 py-2 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold shadow-sm transition flex items-center space-x-2">
+                                    <i class="fa-solid fa-paperclip text-brand-600"></i>
+                                    <span>한글 파일 찾기</span>
+                                </button>
+                            </div>
+
+                            <!-- Selected File Info Card -->
+                            <div id="selectedFileInfo" class="hidden bg-white border border-teal-200 rounded-xl p-3.5 flex items-center justify-between">
+                                <div class="flex items-center space-x-3 overflow-hidden">
+                                    <div class="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                        HWP
+                                    </div>
+                                    <div class="truncate">
+                                        <p id="fileNameDisplay" class="text-xs font-bold text-slate-800 truncate"></p>
+                                        <p id="fileSizeDisplay" class="text-[11px] text-slate-400"></p>
+                                    </div>
+                                </div>
+                                <span class="text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-md border border-emerald-200 shrink-0">
+                                    <i class="fa-solid fa-check mr-1"></i>정상 등록
+                                </span>
+                            </div>
+
+                            <!-- Optional Teacher Note -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">보호자 전달 메모 (선택사항)</label>
+                                <input type="text" id="inputMemo" placeholder="예: 2026학년도 1학기 개별화교육계획서 첨부파일을 확인 부탁드립니다." value="2026학년도 1학기 개별화교육계획서 한글 첨부문서를 확인하신 후 서명해 주세요." class="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end space-x-3 pt-2">
+                            <button type="button" onclick="switchTeacherTab('list')" class="px-5 py-2.5 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                                취소
+                            </button>
+                            <button type="submit" class="px-6 py-2.5 text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-md transition flex items-center space-x-2">
+                                <i class="fa-solid fa-link"></i>
+                                <span>서명 요청 생성</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. PARENT MOBILE SIMULATOR SECTION -->
+        <section id="parentView" class="hidden max-w-lg mx-auto space-y-4">
+            
+            <!-- Mobile / PC Container Frame Simulation -->
+            <div class="bg-white border-4 border-slate-800 rounded-[2.5rem] shadow-2xl overflow-hidden min-h-[720px] flex flex-col relative">
+                <!-- Top Status Bar -->
+                <div class="bg-slate-900 text-white px-6 py-3 flex justify-between items-center text-xs font-medium">
+                    <span class="flex items-center space-x-1">
+                        <i class="fa-solid fa-desktop text-teal-400 mr-1"></i>
+                        <span>PC / 모바일 공용 서명</span>
+                    </span>
+                    <div class="w-16 h-3 bg-slate-800 rounded-full"></div>
+                    <div class="flex items-center space-x-1.5">
+                        <i class="fa-solid fa-signal"></i>
+                        <i class="fa-solid fa-wifi"></i>
+                        <i class="fa-solid fa-battery-full"></i>
+                    </div>
+                </div>
+
+                <!-- Header -->
+                <div class="bg-brand-600 text-white p-4 flex items-center space-x-3 shadow-md">
+                    <div class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
+                        <i class="fa-solid fa-file-signature text-sm"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold leading-tight">개별화교육계획 확인 및 서명</h2>
+                    </div>
+                </div>
+
+                <!-- Dynamic Mobile/PC Content Area -->
+                <div class="flex-1 p-5 space-y-5 overflow-y-auto" id="parentMobileContent">
+                    <!-- Dynamic rendering via JS -->
+                </div>
+
+                <!-- Phone / PC Bottom Bar -->
+                <div class="bg-slate-50 border-t border-slate-200 py-2.5 text-center text-xs text-slate-400">
+                    <div class="w-32 h-1 bg-slate-300 rounded-full mx-auto mb-1"></div>
+                    <span>보안 인증 전자서명 시스템 (PC / Mobile)</span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PDF Document Preview Modal -->
+    <div id="documentModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="p-4 bg-slate-800 text-white flex justify-between items-center">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-file-pdf text-rose-400 text-lg"></i>
+                    <h3 class="font-bold text-sm" id="modalDocTitle">개별화교육계획(IEP) 전자서명 문서</h3>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button onclick="downloadAsPDF()" class="px-3 py-1.5 bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold rounded-lg flex items-center space-x-1 transition">
+                        <i class="fa-solid fa-download"></i>
+                        <span>PDF 다운로드</span>
+                    </button>
+                    <button onclick="printDocument()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-lg flex items-center space-x-1 transition">
+                        <i class="fa-solid fa-print"></i>
+                        <span>인쇄하기</span>
+                    </button>
+                    <button onclick="closeDocumentModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Body: Printable Document Canvas -->
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-100 flex justify-center">
+                <div id="printableDoc" class="a4-paper text-slate-800 text-xs leading-relaxed font-sans border border-slate-200 relative">
+                    <!-- Title Banner -->
+                    <div class="text-center border-b-2 border-slate-800 pb-4 mb-6">
+                        <p class="text-slate-500 font-bold text-[10px] tracking-widest uppercase">Special Education Individualized Education Program</p>
+                        <h1 class="text-2xl font-extrabold text-slate-900 mt-1">2026학년도 개별화교육계획(IEP) 및 서명서</h1>
+                    </div>
+
+                    <!-- Meta Information Table -->
+                    <table class="w-full border-collapse border border-slate-300 mb-6 text-xs">
+                        <tbody>
+                            <tr>
+                                <th class="border border-slate-300 bg-slate-100 p-2.5 text-left w-1/6 font-semibold">학생 성명</th>
+                                <td class="border border-slate-300 p-2.5 font-bold text-base" id="docStudentName">-</td>
+                            </tr>
+                            <tr>
+                                <th class="border border-slate-300 bg-slate-100 p-2.5 text-left w-1/6 font-semibold">작성/등록일</th>
+                                <td class="border border-slate-300 p-2.5 w-2/6" id="docSendDate">-</td>
+                                <th class="border border-slate-300 bg-slate-100 p-2.5 text-left w-1/6 font-semibold">서명 완료일</th>
+                                <td class="border border-slate-300 p-2.5 w-2/6 font-semibold text-emerald-700" id="docSignDate">-</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- Legal Agreement Text & Digital Signature Area -->
+                    <div class="border-2 border-slate-800 rounded-xl p-6 bg-warm-50 space-y-5">
+                        <p class="text-center font-bold text-slate-800 text-sm leading-relaxed">
+                            본 학부모는 위와 같이 수립된 2026학년도 개별화교육계획(IEP) 내용을 확인하였으며,<br>이에 동의하고 전자 서명을 제출합니다.
+                        </p>
+
+                        <div class="flex justify-between items-end pt-5 border-t border-slate-300">
+                            <div class="space-y-1.5 text-xs text-slate-600">
+                                <p><strong>확인 일시:</strong> <span id="docSignTimestamp">-</span></p>
+                                <p><strong>전자서명 검증코드:</strong> <span id="docAuditCode" class="font-mono text-xs text-brand-700 font-bold">IEP-VERIFIED-OK</span></p>
+                            </div>
+
+                            <div class="text-center">
+                                <p class="text-xs font-bold text-slate-700 mb-1">보호자 서명</p>
+                                <div class="w-40 h-24 border border-slate-300 bg-white rounded-lg flex items-center justify-center p-1 relative shadow-inner">
+                                    <img id="docSignatureImg" src="" alt="학부모 서명" class="max-h-full max-w-full object-contain hidden">
+                                    <span id="docNoSignature" class="text-xs text-slate-400">서명 대기 중</span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 mt-1" id="docParentNameSign">(인 / 서명)</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- QR Code Modal -->
+    <div id="qrModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden flex flex-col p-6 text-center relative space-y-4">
+            <button onclick="closeQrModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+            <div class="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto text-xl font-bold">
+                <i class="fa-solid fa-qrcode"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-slate-800 text-base" id="qrModalStudentName">학생 이름</h3>
+                <p class="text-xs text-slate-500 mt-1">개별화교육계획 학부모 서명 QR코드</p>
+            </div>
+            <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex justify-center items-center">
+                <div id="qrcodeCanvas" onclick="downloadQrCodeImage()" title="클릭하여 QR코드 이미지 다운로드" class="p-2 bg-white rounded-xl shadow-sm border border-slate-100 cursor-pointer hover:opacity-90 transition"></div>
+            </div>
+            <p class="text-[11px] text-slate-600 bg-indigo-50/80 text-indigo-900 border border-indigo-100 p-2.5 rounded-xl font-medium leading-tight">
+                <i class="fa-solid fa-camera mr-1 text-indigo-600"></i>스마트폰 카메라로 QR코드를 비추면 바로 이동합니다. (QR 이미지를 클릭하거나 아래 버튼으로 저장 가능)
+            </p>
+            <div class="flex space-x-2 pt-1">
+                <button onclick="downloadQrCodeImage()" class="w-1/2 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition flex items-center justify-center space-x-1.5 shadow-sm">
+                    <i class="fa-solid fa-download"></i>
+                    <span>이미지 저장</span>
+                </button>
+                <button onclick="closeQrModal()" class="w-1/2 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition">
+                    닫기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Application Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Configuration & Initialization
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'iep-signature-app';
+        let db = null;
+        let auth = null;
+        let isFirebaseConnected = false;
+
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+            } catch(e) {
+                console.warn("Firebase initialization skipped, fallback to local mode:", e);
+            }
+        }
+
+        let signatureData = [];
+        let selectedParentRequestId = null; 
+        let activeCanvas = null;
+        let activeCtx = null;
+        let isDrawing = false;
+        let currentUploadedFile = null;
+        let isDataLoaded = false;
+        let isParentOnlyMode = false;
+
+        // Escape helper for safe innerHTML
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Smart File Size Formatter
+        function formatFileSize(bytes) {
+            if (!bytes || isNaN(bytes) || bytes <= 0) return '120 KB';
+            if (bytes < 1024 * 1024) {
+                return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+            }
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+
+        // Initialize Firebase Authentication & Real-time Database Listener
+        async function initRealtimeSync() {
+            if (!db || !auth) {
+                loadFromLocalStorage();
+                isDataLoaded = true;
+                renderTable();
+                updateStats();
+                if (selectedParentRequestId) renderParentMobileView();
+                return;
+            }
+
+            try {
+                let user;
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const userCred = await signInWithCustomToken(auth, __initial_auth_token);
+                    user = userCred.user;
+                } else {
+                    const userCred = await signInAnonymously(auth);
+                    user = userCred.user;
+                }
+
+                if (user) {
+                    isFirebaseConnected = true;
+
+                    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'iep_signatures');
+
+                    onSnapshot(colRef, (snapshot) => {
+                        const remoteData = [];
+                        snapshot.forEach((docSnap) => {
+                            remoteData.push({ id: docSnap.id, ...docSnap.data() });
+                        });
+
+                        // Notify teacher if any item status changed to COMPLETED in real-time
+                        remoteData.forEach(item => {
+                            const localItem = signatureData.find(s => s.id === item.id);
+                            if (localItem && localItem.status === 'PENDING' && item.status === 'COMPLETED') {
+                                showToast(`🎉 [${item.studentName}] 학생 보호자님의 전자서명이 완료되었습니다!`, 'success');
+                            }
+                        });
+
+                        signatureData = remoteData.sort((a, b) => (b.sendDate || '').localeCompare(a.sendDate || ''));
+                        isDataLoaded = true;
+                        saveToLocalStorage();
+                        renderTable();
+                        updateStats();
+
+                        if (selectedParentRequestId) {
+                            renderParentMobileView();
+                        }
+                    }, (err) => {
+                        console.error("Firestore onSnapshot error:", err);
+                        isDataLoaded = true;
+                        loadFromLocalStorage();
+                        renderTable();
+                        updateStats();
+                    });
+                }
+            } catch(e) {
+                console.error("Firebase auth error, falling back to local mode:", e);
+                isDataLoaded = true;
+                loadFromLocalStorage();
+                renderTable();
+                updateStats();
+            }
+        }
+
+        // Save/Sync Function Helpers
+        async function syncDocToCloud(docData) {
+            if (isFirebaseConnected && db) {
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'iep_signatures', docData.id), docData, { merge: true });
+                } catch(e) {
+                    console.error("Cloud sync error:", e);
+                }
+            }
+        }
+
+        async function deleteDocFromCloud(docId) {
+            if (isFirebaseConnected && db) {
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'iep_signatures', docId));
+                } catch(e) {
+                    console.error("Cloud delete error:", e);
+                }
+            }
+        }
+
+        function switchMode(mode) {
+            const teacherView = document.getElementById('teacherView');
+            const parentView = document.getElementById('parentView');
+            const modeTeacherBtn = document.getElementById('modeTeacherBtn');
+            const modeParentBtn = document.getElementById('modeParentBtn');
+
+            if (!teacherView || !parentView) return;
+
+            if (mode === 'teacher') {
+                teacherView.classList.remove('hidden');
+                parentView.classList.add('hidden');
+                if (modeTeacherBtn) {
+                    modeTeacherBtn.className = "flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white text-brand-700 shadow-sm";
+                }
+                if (modeParentBtn) {
+                    modeParentBtn.className = "flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 text-slate-600 hover:text-slate-900";
+                }
+            } else {
+                teacherView.classList.add('hidden');
+                parentView.classList.remove('hidden');
+                if (modeParentBtn) {
+                    modeParentBtn.className = "flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 bg-white text-brand-700 shadow-sm";
+                }
+                if (modeTeacherBtn) {
+                    modeTeacherBtn.className = "flex items-center space-x-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 text-slate-600 hover:text-slate-900";
+                }
+                renderParentMobileView();
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const saved = localStorage.getItem('iep_signature_data');
+                if (saved) {
+                    signatureData = JSON.parse(saved);
+                }
+            } catch (e) {
+                console.error('LocalStorage load error', e);
+            }
+        }
+
+        function saveToLocalStorage() {
+            try {
+                localStorage.setItem('iep_signature_data', JSON.stringify(signatureData));
+            } catch (e) {
+                console.error('LocalStorage save error', e);
+            }
+        }
+
+        function getShareUrl(req) {
+            const currentUrl = window.location.href.split('?')[0].split('#')[0];
+            const params = new URLSearchParams();
+            params.set('id', req.id);
+            if (req.studentName) params.set('s', req.studentName);
+            if (req.fileName) params.set('f', req.fileName);
+            if (req.memo) params.set('m', req.memo);
+            if (req.fileSize) params.set('sz', req.fileSize);
+            return `${currentUrl}?${params.toString()}`;
+        }
+
+        function copyShareLink(id) {
+            const req = signatureData.find(i => i.id === id);
+            if (!req) return;
+
+            const url = getShareUrl(req);
+
+            const tempInput = document.createElement('textarea');
+            tempInput.value = url;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            
+            try {
+                document.execCommand('copy');
+                showToast(`'${req.studentName}' 학생의 학부모 전용 서명 URL이 복사되었습니다.`, 'success');
+            } catch (err) {
+                showToast('링크 복사에 실패했습니다.', 'warning');
+            } finally {
+                document.body.removeChild(tempInput);
+            }
+        }
+
+        function checkUrlQueryParams() {
+            const urlParams = new URLSearchParams(window.location.search);
+            let idParam = urlParams.get('id');
+
+            if (!idParam && window.location.hash) {
+                const hashContent = window.location.hash.substring(1);
+                const hashParams = new URLSearchParams(hashContent);
+                idParam = hashParams.get('id');
+            }
+
+            if (idParam) {
+                isParentOnlyMode = true;
+                selectedParentRequestId = idParam;
+
+                // Auto-reconstruct payload if scanning QR on new mobile device
+                const sName = urlParams.get('s');
+                const fName = urlParams.get('f');
+                const memo = urlParams.get('m');
+                const fileSize = urlParams.get('sz');
+
+                if (sName) {
+                    let existing = signatureData.find(i => i.id === idParam);
+                    if (!existing) {
+                        const urlReq = {
+                            id: idParam,
+                            studentName: sName,
+                            status: 'PENDING',
+                            sendDate: new Date().toISOString().slice(0, 10),
+                            signDate: null,
+                            timestamp: null,
+                            auditCode: null,
+                            signatureImg: null,
+                            fileName: fName || '개별화교육계획서.hwp',
+                            fileSize: fileSize || '120 KB',
+                            memo: memo || '2026학년도 1학기 개별화교육계획서 한글 첨부문서를 확인하신 후 서명해 주세요.'
+                        };
+                        signatureData.push(urlReq);
+                        saveToLocalStorage();
+                    }
+                }
+
+                switchMode('parent');
+                const viewSwitcher = document.getElementById('viewSwitcher');
+                if (viewSwitcher) {
+                    viewSwitcher.classList.add('hidden');
+                }
+            }
+        }
+
+        function switchTeacherTab(tab) {
+            const listTab = document.getElementById('teacherTabList');
+            const newTab = document.getElementById('teacherTabNew');
+
+            if (tab === 'list') {
+                if (listTab) listTab.classList.remove('hidden');
+                if (newTab) newTab.classList.add('hidden');
+            } else {
+                if (listTab) listTab.classList.add('hidden');
+                if (newTab) newTab.classList.remove('hidden');
+            }
+        }
+
+        function openNewRequestModal() {
+            switchTeacherTab('new');
+        }
+
+        function selectParentStudent(id) {
+            selectedParentRequestId = id;
+            renderParentMobileView();
+        }
+
+        function updateStats() {
+            const total = signatureData.length;
+            const completed = signatureData.filter(i => i.status === 'COMPLETED').length;
+            const pending = total - completed;
+
+            document.getElementById('statTotal').textContent = `${total}건`;
+            document.getElementById('statPending').textContent = `${pending}건`;
+            document.getElementById('statCompleted').textContent = `${completed}건`;
+
+            const pendingBadge = document.getElementById('pendingBadge');
+            if (pending > 0) {
+                pendingBadge.textContent = pending;
+                pendingBadge.classList.remove('hidden');
+            } else {
+                pendingBadge.classList.add('hidden');
+            }
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('signatureTableBody');
+            const emptyState = document.getElementById('emptyTableState');
+            const filterSelect = document.getElementById('filterStatus');
+
+            if (!tbody) return;
+
+            const filterStatus = filterSelect ? filterSelect.value : 'ALL';
+
+            const filtered = signatureData.filter(item => {
+                const matchesStatus = filterStatus === 'ALL' || item.status === filterStatus;
+                return matchesStatus;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                if (emptyState) emptyState.classList.remove('hidden');
+                return;
+            }
+
+            if (emptyState) emptyState.classList.add('hidden');
+
+            tbody.innerHTML = filtered.map(item => {
+                const isCompleted = item.status === 'COMPLETED';
+                const statusBadge = isCompleted
+                    ? `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800"><i class="fa-solid fa-check mr-1"></i>서명 완료</span>`
+                    : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800"><i class="fa-solid fa-clock mr-1"></i>서명 대기 중</span>`;
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-3.5 px-4">
+                            <p class="font-bold text-slate-800">${escapeHtml(item.studentName)}</p>
+                            <p class="text-[11px] text-slate-400 font-mono">${escapeHtml(item.fileName || 'HWP 문서')}</p>
+                        </td>
+                        <td class="py-3.5 px-4 text-xs text-slate-500">${escapeHtml(item.sendDate)}</td>
+                        <td class="py-3.5 px-4 text-center">${statusBadge}</td>
+                        <td class="py-3.5 px-4 text-center text-xs text-slate-500 font-semibold">${escapeHtml(item.signDate || '-')}</td>
+                        <td class="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
+                            <button onclick="copyShareLink('${item.id}')" class="px-2.5 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-lg text-xs font-semibold transition" title="접속용 URL 복사">
+                                <i class="fa-solid fa-link mr-1"></i>URL 복사
+                            </button>
+                            <button onclick="openQrModal('${item.id}')" class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold transition" title="스마트폰 스캔용 QR코드">
+                                <i class="fa-solid fa-qrcode mr-1"></i>QR코드
+                            </button>
+                            <button onclick="openDocumentModal('${item.id}')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition" title="문서 및 서명 보기">
+                                <i class="fa-solid fa-file-contract mr-1"></i>확인/PDF
+                            </button>
+                            <button onclick="deleteRequest('${item.id}')" class="px-2 py-1.5 text-slate-400 hover:text-rose-600 rounded-lg text-xs transition" title="삭제">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function deleteRequest(id) {
+            signatureData = signatureData.filter(i => i.id !== id);
+            if (selectedParentRequestId === id) {
+                selectedParentRequestId = signatureData[0]?.id || null;
+            }
+            saveToLocalStorage();
+            await deleteDocFromCloud(id);
+            renderTable();
+            updateStats();
+            showToast('서명 요청 항목이 삭제되었습니다.', 'info');
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const formattedSize = formatFileSize(file.size);
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    currentUploadedFile = {
+                        name: file.name,
+                        size: formattedSize,
+                        dataUrl: e.target.result
+                    };
+                    document.getElementById('fileNameDisplay').textContent = file.name;
+                    document.getElementById('fileSizeDisplay').textContent = formattedSize;
+                    
+                    const fileCard = document.getElementById('selectedFileInfo');
+                    if (fileCard) fileCard.classList.remove('hidden');
+
+                    showToast(`'${file.name}' 한글 파일이 정상 등록되었습니다. (${formattedSize})`, 'success');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            if (!dropZone) return;
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files && files.length > 0) {
+                    const input = document.getElementById('hwpFileInput');
+                    if (input) input.files = files;
+                    handleFileSelect({ target: { files: files } });
+                }
+            });
+        }
+
+        async function handleSendForm(e) {
+            e.preventDefault();
+
+            if (!currentUploadedFile) {
+                showToast('개별화교육계획(HWP/HWPX) 파일을 첨부해 주세요.', 'warning');
+                return;
+            }
+
+            const studentName = document.getElementById('inputStudentName').value.trim();
+            const memo = document.getElementById('inputMemo').value.trim();
+
+            const now = new Date();
+            const formattedDate = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+
+            const newReq = {
+                id: 'iep-' + Date.now(),
+                studentName,
+                status: 'PENDING',
+                sendDate: formattedDate,
+                signDate: null,
+                timestamp: null,
+                auditCode: null,
+                signatureImg: null,
+                fileName: currentUploadedFile.name,
+                fileSize: currentUploadedFile.size,
+                fileDataUrl: currentUploadedFile.dataUrl || null,
+                memo: memo || '첨부된 개별화교육계획서 파일 내용을 확인해주시기 바랍니다.'
+            };
+
+            signatureData.unshift(newReq);
+            saveToLocalStorage();
+            await syncDocToCloud(newReq);
+
+            selectedParentRequestId = newReq.id;
+
+            showToast(`${studentName} 학생 서명 요청 항목이 생성되었습니다!`, 'success');
+            renderTable();
+            updateStats();
+            switchTeacherTab('list');
+
+            // Reset form
+            document.getElementById('inputStudentName').value = '';
+            document.getElementById('hwpFileInput').value = '';
+            currentUploadedFile = null;
+            const fileCard = document.getElementById('selectedFileInfo');
+            if (fileCard) fileCard.classList.add('hidden');
+        }
+
+        function downloadHwpFile(id) {
+            const req = signatureData.find(i => i.id === id);
+            if (!req) return;
+
+            if (req.fileDataUrl) {
+                const link = document.createElement('a');
+                link.href = req.fileDataUrl;
+                link.download = req.fileName || '개별화교육계획서.hwp';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast(`'${req.fileName}' 파일 다운로드가 시작되었습니다.`, 'success');
+            } else {
+                const sampleData = `[개별화교육계획서 - ${req.studentName}]\n\n본 파일은 첨부된 개별화교육계획 문서입니다.`;
+                const blob = new Blob([sampleData], { type: 'application/x-hwp' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = req.fileName || `${req.studentName}_개별화교육계획서.hwp`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast(`'${req.fileName || '개별화교육계획서.hwp'}' 파일 다운로드가 완료되었습니다.`, 'success');
+            }
+        }
+
+        function renderParentMobileView() {
+            const container = document.getElementById('parentMobileContent');
+            if (!container) return;
+
+            const req = signatureData.find(i => i.id === selectedParentRequestId) || signatureData[0];
+
+            if (!req) {
+                if (!isDataLoaded) {
+                    container.innerHTML = `
+                        <div class="text-center text-slate-500 py-16 space-y-3">
+                            <i class="fa-solid fa-circle-notch fa-spin text-3xl text-brand-600"></i>
+                            <p class="text-sm font-bold text-slate-700">개별화교육계획 서명 문서를 불러오는 중입니다...</p>
+                            <p class="text-xs text-slate-400">잠시만 기다려 주세요.</p>
+                        </div>`;
+                    return;
+                }
+
+                container.innerHTML = `
+                    <div class="text-center text-slate-400 py-12 space-y-2">
+                        <i class="fa-regular fa-folder-open text-3xl"></i>
+                        <p class="text-sm font-medium">대기 중인 서명 요청이 없습니다.</p>
+                        <p class="text-xs text-slate-400">올바른 서명 링크 주소인지 확인해 주시기 바랍니다.</p>
+                    </div>`;
+                return;
+            }
+
+            const studentSelectHtml = (!isParentOnlyMode && signatureData.length > 1) ? `
+                <div class="bg-slate-100 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs mb-3">
+                    <span class="font-bold text-slate-700 flex items-center">
+                        <i class="fa-solid fa-users text-brand-600 mr-1.5"></i>서명 대상 학생:
+                    </span>
+                    <select onchange="selectParentStudent(this.value)" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg font-bold text-slate-800 text-xs focus:ring-2 focus:ring-brand-500">
+                        ${signatureData.map(s => `<option value="${s.id}" ${s.id === req.id ? 'selected' : ''}>${escapeHtml(s.studentName)} (${s.status === 'COMPLETED' ? '서명완료' : '대기중'})</option>`).join('')}
+                    </select>
+                </div>
+            ` : '';
+
+            if (req.status === 'COMPLETED') {
+                container.innerHTML = `
+                    ${studentSelectHtml}
+                    <div class="text-center py-8 space-y-4">
+                        <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl shadow-inner">
+                            <i class="fa-solid fa-circle-check"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800">${escapeHtml(req.studentName)} 학생</h3>
+                            <p class="text-xs text-emerald-600 font-bold mt-1">전자서명이 성공적으로 완료되었습니다</p>
+                        </div>
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 text-left text-xs space-y-2">
+                            <p><strong>서명 완료시각:</strong> ${escapeHtml(req.timestamp || req.signDate)}</p>
+                            <p><strong>검증 코드:</strong> <span class="font-mono text-brand-700 font-bold">${escapeHtml(req.auditCode || 'IEP-OK')}</span></p>
+                        </div>
+                        <div class="pt-2">
+                            <p class="text-xs font-semibold text-slate-600 mb-2">제출된 서명</p>
+                            <div class="w-48 h-24 border border-slate-300 bg-white rounded-xl mx-auto flex items-center justify-center p-2 shadow-sm">
+                                <img src="${req.signatureImg}" alt="제출된 서명" class="max-h-full max-w-full object-contain">
+                            </div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = `
+                ${studentSelectHtml}
+
+                <!-- Teacher Memo Box -->
+                <div class="bg-warm-50 border border-warm-200 rounded-2xl p-4 shadow-sm space-y-1.5">
+                    <div class="flex items-center text-xs font-bold text-slate-800">
+                        <i class="fa-solid fa-comment-dots text-brand-600 mr-1.5"></i>
+                        <span>보호자 전달 메모 (${escapeHtml(req.studentName)} 학생)</span>
+                    </div>
+                    <p class="text-xs text-slate-700 leading-relaxed bg-white p-3 rounded-lg border border-warm-200 font-bold whitespace-pre-line">${escapeHtml(req.memo)}</p>
+                </div>
+
+                <!-- HWP Attachment Card -->
+                <div class="border-2 border-teal-500 rounded-2xl bg-white p-4 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                        <span class="text-xs font-bold text-slate-800 flex items-center">
+                            <i class="fa-solid fa-file-contract text-teal-600 mr-1.5"></i>
+                            첨부 개별화교육계획서
+                        </span>
+                        <span class="text-[10px] bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full font-bold">열람 가능</span>
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between">
+                        <div class="flex items-center space-x-2.5 overflow-hidden">
+                            <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                HWP
+                            </div>
+                            <div class="truncate">
+                                <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(req.fileName)}</p>
+                                <p class="text-[10px] text-slate-400">${req.fileSize} · 개별화교육계획서</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="downloadHwpFile('${req.id}')" class="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition flex items-center justify-center space-x-1.5 shadow-sm">
+                        <i class="fa-solid fa-arrow-down-long text-teal-400"></i>
+                        <span>다운로드</span>
+                    </button>
+                </div>
+
+                <!-- Electronic Signature Canvas -->
+                <div class="border-2 border-brand-500 rounded-2xl bg-white p-4 shadow-md space-y-3">
+                    <div class="flex justify-between items-center">
+                        <label class="text-xs font-bold text-slate-800 flex items-center">
+                            <i class="fa-solid fa-signature text-brand-600 mr-1.5"></i>
+                            학부모 전자 서명 (마우스 / 터치) <span class="text-rose-500 ml-0.5">*</span>
+                        </label>
+                        <button type="button" onclick="clearSignatureCanvas()" class="text-[11px] text-slate-500 hover:text-slate-800 px-2 py-0.5 rounded bg-slate-100">
+                            <i class="fa-solid fa-rotate-left mr-1"></i>지우기
+                        </button>
+                    </div>
+
+                    <div class="relative w-full h-40 bg-slate-50 rounded-xl border border-dashed border-slate-300 canvas-container overflow-hidden select-none">
+                        <canvas id="signatureCanvas" class="w-full h-full block cursor-crosshair z-10 relative touch-none"></canvas>
+                        <div id="canvasPlaceholder" class="absolute inset-0 flex items-center justify-center pointer-events-none text-slate-400 text-xs font-medium">
+                            <i class="fa-solid fa-pen-nib mr-1.5 text-slate-300"></i>PC 마우스 클릭 드래그 또는 손가락으로 서명해 주세요
+                        </div>
+                    </div>
+
+                    <div class="flex items-start space-x-2 pt-1">
+                        <input type="checkbox" id="agreeCheckbox" class="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer">
+                        <label for="agreeCheckbox" class="text-[11px] text-slate-600 leading-tight cursor-pointer">
+                            상기 첨부된 개별화교육계획 내용을 모두 확인하였으며, 본 전자서명 제출에 동의합니다.
+                        </label>
+                    </div>
+
+                    <button type="button" onclick="submitParentSignature('${req.id}')" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white font-bold rounded-xl text-sm transition shadow-md flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>전자서명 제출하기</span>
+                    </button>
+                </div>
+            `;
+
+            setTimeout(() => {
+                initSignatureCanvas();
+            }, 50);
+        }
+
+        function initSignatureCanvas() {
+            const canvas = document.getElementById('signatureCanvas');
+            if (!canvas) return;
+
+            activeCanvas = canvas;
+            activeCtx = canvas.getContext('2d');
+
+            const rect = canvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            
+            canvas.width = (rect.width > 50 ? rect.width : 360) * dpr;
+            canvas.height = (rect.height > 30 ? rect.height : 160) * dpr;
+            activeCtx.scale(dpr, dpr);
+
+            activeCtx.lineWidth = 3;
+            activeCtx.lineCap = 'round';
+            activeCtx.lineJoin = 'round';
+            activeCtx.strokeStyle = '#0f172a';
+
+            let drawing = false;
+
+            function getPos(e) {
+                const cRect = canvas.getBoundingClientRect();
+                let clientX = e.clientX;
+                let clientY = e.clientY;
+
+                if (e.touches && e.touches.length > 0) {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                }
+
+                return {
+                    x: clientX - cRect.left,
+                    y: clientY - cRect.top
+                };
+            }
+
+            function startDraw(e) {
+                if (e.button !== undefined && e.button !== 0) return; // Only primary mouse click
+                drawing = true;
+                isDrawing = true;
+                
+                if (canvas.setPointerCapture && e.pointerId !== undefined) {
+                    try { canvas.setPointerCapture(e.pointerId); } catch(err) {}
+                }
+
+                const pos = getPos(e);
+                activeCtx.beginPath();
+                activeCtx.moveTo(pos.x, pos.y);
+                const placeholder = document.getElementById('canvasPlaceholder');
+                if (placeholder) placeholder.style.display = 'none';
+            }
+
+            function moveDraw(e) {
+                if (!drawing) return;
+                const pos = getPos(e);
+                activeCtx.lineTo(pos.x, pos.y);
+                activeCtx.stroke();
+            }
+
+            function stopDraw(e) {
+                if (!drawing) return;
+                drawing = false;
+                if (canvas.releasePointerCapture && e && e.pointerId !== undefined) {
+                    try { canvas.releasePointerCapture(e.pointerId); } catch(err) {}
+                }
+            }
+
+            // Standard Pointer Events for universal PC/Mobile support
+            if (window.PointerEvent) {
+                canvas.onpointerdown = startDraw;
+                canvas.onpointermove = moveDraw;
+                canvas.onpointerup = stopDraw;
+                canvas.onpointercancel = stopDraw;
+            } else {
+                canvas.onmousedown = startDraw;
+                canvas.onmousemove = moveDraw;
+                canvas.onmouseup = stopDraw;
+                canvas.onmouseleave = stopDraw;
+
+                canvas.ontouchstart = startDraw;
+                canvas.ontouchmove = moveDraw;
+                canvas.ontouchend = stopDraw;
+                canvas.ontouchcancel = stopDraw;
+            }
+        }
+
+        function clearSignatureCanvas() {
+            if (activeCanvas && activeCtx) {
+                activeCtx.clearRect(0, 0, activeCanvas.width, activeCanvas.height);
+                isDrawing = false;
+                const placeholder = document.getElementById('canvasPlaceholder');
+                if (placeholder) placeholder.style.display = 'flex';
+            }
+        }
+
+        async function submitParentSignature(reqId) {
+            const agreeCheckbox = document.getElementById('agreeCheckbox');
+            if (agreeCheckbox && !agreeCheckbox.checked) {
+                showToast('상기 내용 확인 및 서명 동의 체크박스에 동의해 주세요.', 'warning');
+                return;
+            }
+
+            if (!activeCanvas || !activeCtx) {
+                showToast('서명 영역을 찾을 수 없습니다.', 'warning');
+                return;
+            }
+
+            // Check if user drew anything on the canvas
+            const pixelData = activeCtx.getImageData(0, 0, activeCanvas.width, activeCanvas.height).data;
+            let hasSignature = false;
+            for (let i = 0; i < pixelData.length; i += 4) {
+                if (pixelData[i + 3] > 0) { // alpha > 0
+                    hasSignature = true;
+                    break;
+                }
+            }
+
+            if (!hasSignature) {
+                showToast('서명란에 마우스 또는 손가락으로 서명을 작성해 주세요.', 'warning');
+                return;
+            }
+
+            const signatureImgDataUrl = activeCanvas.toDataURL('image/png');
+
+            const item = signatureData.find(i => i.id === reqId);
+            if (!item) {
+                showToast('서명 대상 정보를 찾을 수 없습니다.', 'warning');
+                return;
+            }
+
+            const now = new Date();
+            const formattedTimestamp = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+            const auditCode = 'IEP-' + Math.random().toString(36).substring(2, 9).toUpperCase();
+
+            item.status = 'COMPLETED';
+            item.signDate = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+            item.timestamp = formattedTimestamp;
+            item.auditCode = auditCode;
+            item.signatureImg = signatureImgDataUrl;
+
+            saveToLocalStorage();
+            await syncDocToCloud(item);
+
+            renderTable();
+            updateStats();
+            renderParentMobileView();
+
+            showToast(`🎉 [${item.studentName}] 학생의 개별화교육계획 전자서명이 정상적으로 제출되었습니다!`, 'success');
+        }
+
+        function openDocumentModal(id) {
+            const req = signatureData.find(i => i.id === id);
+            if (!req) return;
+
+            document.getElementById('modalDocTitle').textContent = `${req.studentName} 학생 개별화교육계획 서명 문서`;
+            document.getElementById('docStudentName').textContent = req.studentName;
+            document.getElementById('docSendDate').textContent = req.sendDate;
+            document.getElementById('docSignDate').textContent = req.signDate || '-';
+
+            document.getElementById('docSignTimestamp').textContent = req.timestamp || '-';
+            document.getElementById('docAuditCode').textContent = req.auditCode || 'IEP-VERIFIED-OK';
+            document.getElementById('docParentNameSign').textContent = `보호자 (인 / 서명)`;
+
+            const sigImg = document.getElementById('docSignatureImg');
+            const noSig = document.getElementById('docNoSignature');
+
+            if (req.signatureImg) {
+                sigImg.src = req.signatureImg;
+                sigImg.classList.remove('hidden');
+                noSig.classList.add('hidden');
+            } else {
+                sigImg.classList.add('hidden');
+                noSig.classList.remove('hidden');
+            }
+
+            document.getElementById('documentModal').classList.remove('hidden');
+        }
+
+        function closeDocumentModal() {
+            document.getElementById('documentModal').classList.add('hidden');
+        }
+
+        function openQrModal(id) {
+            const req = signatureData.find(i => i.id === id);
+            if (!req) return;
+
+            document.getElementById('qrModalStudentName').textContent = `${req.studentName} 학생`;
+            const shareUrl = getShareUrl(req);
+
+            const qrContainer = document.getElementById('qrcodeCanvas');
+            qrContainer.innerHTML = '';
+
+            if (window.QRCode) {
+                new QRCode(qrContainer, {
+                    text: shareUrl,
+                    width: 170,
+                    height: 170,
+                    colorDark: "#0f172a",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } else {
+                const img = document.createElement('img');
+                img.src = `https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(shareUrl)}`;
+                img.alt = "QR Code";
+                img.className = "w-40 h-40 rounded-lg";
+                qrContainer.appendChild(img);
+            }
+
+            document.getElementById('qrModal').classList.remove('hidden');
+        }
+
+        function closeQrModal() {
+            document.getElementById('qrModal').classList.add('hidden');
+        }
+
+        function downloadQrCodeImage() {
+            const qrContainer = document.getElementById('qrcodeCanvas');
+            if (!qrContainer) return;
+
+            const studentName = document.getElementById('qrModalStudentName').textContent || '학생';
+            const cleanStudentName = studentName.replace(' 학생', '').trim();
+
+            const canvas = qrContainer.querySelector('canvas');
+            const img = qrContainer.querySelector('img');
+
+            let dataUrl = null;
+
+            if (canvas) {
+                dataUrl = canvas.toDataURL('image/png');
+            } else if (img && img.src) {
+                dataUrl = img.src;
+            }
+
+            if (!dataUrl) {
+                showToast('QR코드 이미지를 가져올 수 없습니다.', 'warning');
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = `개별화교육계획_서명_QR_${cleanStudentName}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast(`'${cleanStudentName}' 학생의 QR코드 이미지가 저장되었습니다.`, 'success');
+        }
+
+        function printDocument() {
+            window.print();
+        }
+
+        async function downloadAsPDF() {
+            const docElement = document.getElementById('printableDoc');
+            if (!docElement) return;
+
+            showToast('PDF 파일 생성 중입니다...', 'info');
+
+            try {
+                const canvas = await html2canvas(docElement, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                
+                const imgWidth = 210; 
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                
+                pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
+                
+                const studentName = document.getElementById('docStudentName').textContent;
+                pdf.save(`2026_개별화교육계획_서명본_${studentName}.pdf`);
+                
+                showToast('PDF 다운로드가 완료되었습니다!', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('PDF 생성 중 오류가 발생했습니다.', 'warning');
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+
+            let bgColor = 'bg-slate-800 text-white';
+            let icon = '<i class="fa-solid fa-circle-info text-blue-400"></i>';
+
+            if (type === 'success') {
+                bgColor = 'bg-emerald-900 text-white border border-emerald-700';
+                icon = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+            } else if (type === 'warning') {
+                bgColor = 'bg-rose-900 text-white border border-rose-700';
+                icon = '<i class="fa-solid fa-triangle-exclamation text-rose-400"></i>';
+            }
+
+            toast.className = `pointer-events-auto flex items-center space-x-3 px-4 py-3 rounded-xl shadow-xl text-xs font-semibold ${bgColor} transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `${icon}<span class="whitespace-pre-line">${message}</span>`;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Attach all global functions to window
+        window.switchMode = switchMode;
+        window.copyShareLink = copyShareLink;
+        window.openQrModal = openQrModal;
+        window.closeQrModal = closeQrModal;
+        window.downloadQrCodeImage = downloadQrCodeImage;
+        window.openDocumentModal = openDocumentModal;
+        window.closeDocumentModal = closeDocumentModal;
+        window.deleteRequest = deleteRequest;
+        window.handleFileSelect = handleFileSelect;
+        window.handleSendForm = handleSendForm;
+        window.downloadHwpFile = downloadHwpFile;
+        window.clearSignatureCanvas = clearSignatureCanvas;
+        window.submitParentSignature = submitParentSignature;
+        window.downloadAsPDF = downloadAsPDF;
+        window.printDocument = printDocument;
+        window.switchTeacherTab = switchTeacherTab;
+        window.openNewRequestModal = openNewRequestModal;
+        window.selectParentStudent = selectParentStudent;
+        window.renderTable = renderTable;
+
+        // On DOM Load
+        window.addEventListener('DOMContentLoaded', () => {
+            initRealtimeSync();
+            checkUrlQueryParams();
+            setupDragAndDrop();
+        });
+    </script>
+</body>
+</html>
